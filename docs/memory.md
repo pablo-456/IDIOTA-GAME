@@ -298,10 +298,6 @@ tokens y estado se pierden al reiniciar el backend.
 ## 10. Documentación relacionada
 
 - `README.md`: introducción y configuración rápida.
-- `docs/IDIOTA-Documentacion-Tecnica-IEEE.docx` y
-  `docs/IDIOTA-Documentacion-Tecnica-IEEE-v1.1.docx`: documentos técnicos
-  estáticos, útiles como referencia histórica; algunas cifras o descripciones
-  pueden no coincidir con la implementación actual.
 - `necesidades.txt`: mejoras y trabajo futuro.
 - `.cursor/rules/`: directrices del proyecto, reglas de negocio y criterios de
   arquitectura.
