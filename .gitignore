@@ -9,6 +9,11 @@ necesidades.txt
 #comandos.txt
 comandos.txt
 
+# Artefactos SDD locales (no subir a GitHub)
+constitution.md
+spec.md
+tasks.md
+
 # Entornos de desarrollo y empaquetadores (Vite / Node)
 .env
 .env.example
