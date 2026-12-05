@@ -6,6 +6,8 @@ import {
   getPileTopPower,
   canPlayAgainstPile,
   isIdiotaSpecial,
+  sortIdiotaCards,
+  orderOpponentsByTurn,
 } from '../../idiotaRules';
 import { useAudio } from '../../../../shared/audio/useAudio';
 import './PlayingPhase.css';
@@ -29,7 +31,7 @@ export default function PlayingPhase({
   const myHand = engineState.myHand;
   const isMyTurn = engineState.currentPlayerId === myId && !isResolvingReveal;
   const pile = engineState.pile ?? [];
-  const opponents = (engineState.players ?? []).filter((p) => p.id !== myId && !p.isSaved);
+  const opponents = orderOpponentsByTurn(engineState.players, myId);
 
   const hiddenCount = myHand?.hiddenSlotsCount ?? 0;
 
@@ -54,7 +56,8 @@ export default function PlayingPhase({
     setSelectedHiddenSlot(null);
   }, [activeZone, engineState.currentPlayerId, isResolvingReveal]);
 
-  const activeCards = activeZone && activeZone !== 'cartasOcultas' ? myHand?.[activeZone] ?? [] : [];
+  const activeCards =
+    activeZone && activeZone !== 'cartasOcultas' ? sortIdiotaCards(myHand?.[activeZone]) : [];
   const pileTopPower = getPileTopPower(pile);
 
   const toggleCard = (id, value) => {
@@ -108,8 +111,9 @@ export default function PlayingPhase({
         : 0
       : selectedCards.size;
   const canPlay = selectionCount > 0 && isMyTurn;
-  const myPublicVisibles =
-    engineState.players?.find((p) => p.id === myId)?.cartasVisibles ?? [];
+  const myPublicVisibles = sortIdiotaCards(
+    engineState.players?.find((p) => p.id === myId)?.cartasVisibles
+  );
 
   return (
     <div className="playing">

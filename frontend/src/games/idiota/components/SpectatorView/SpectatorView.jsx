@@ -1,10 +1,11 @@
 import OpponentsRow from '../OpponentsRow/OpponentsRow';
 import BoardCenter from '../BoardCenter/BoardCenter';
+import { orderOpponentsByTurn } from '../../idiotaRules';
 import './SpectatorView.css';
 
 export default function SpectatorView({ engineState, myId }) {
   const pile = engineState.pile ?? [];
-  const opponents = (engineState.players ?? []).filter((p) => p.id !== myId && !p.isSaved);
+  const opponents = orderOpponentsByTurn(engineState.players, myId);
 
   return (
     <div className="spectator">

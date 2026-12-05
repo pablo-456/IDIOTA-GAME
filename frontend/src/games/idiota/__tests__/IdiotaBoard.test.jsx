@@ -215,4 +215,158 @@ describe('IdiotaGame (módulo vertical frontend/src/games/idiota)', () => {
     fireEvent.click(exitBtn);
     expect(onLeaveMock).toHaveBeenCalledTimes(1);
   });
+
+  it('RF-29: muestra las cartas de la mano del jugador ordenadas de menor a mayor poder Idiota', () => {
+    const roomState = makeRoomState({
+      engine: {
+        myHand: {
+          manoPrivada: [
+            { id: 'c2', value: '2', suit: '♠' },
+            { id: 'c9', value: '9', suit: '♥' },
+            { id: 'c3', value: '3', suit: '♦' },
+            { id: 'cj', value: 'JOKER', suit: '🃏' },
+            { id: 'c9b', value: '9', suit: '♣' },
+            { id: 'c8', value: '8', suit: '♠' },
+            { id: 'ca', value: 'A', suit: '♥' },
+          ],
+          cartasVisibles: [],
+          hiddenSlotsCount: 4,
+        },
+      },
+    });
+
+    const { container } = render(
+      <IdiotaGame roomState={roomState} myPlayerId="p1" roomId="ROOM1" />
+    );
+
+    const handContainer = container.querySelector('.playing__hand-cards');
+    const cardButtons = within(handContainer).getAllByRole('button');
+    const titles = cardButtons.map((btn) => btn.getAttribute('title'));
+
+    const expectedNines =
+      String('♣').localeCompare('♥') <= 0 ? ['9♣', '9♥'] : ['9♥', '9♣'];
+    expect(titles).toEqual(['3♦', ...expectedNines, 'A♥', '2♠', '8♠', '🃏']);
+  });
+
+  it('RF-30: ordena los cuadros de rivales en orden circular de turno (después del último cuadro sigue el jugador local)', () => {
+    const sixPlayers = [
+      { id: 'p1', username: 'Ana', isReady: true, isSaved: false, isConnected: true, cartasVisibles: [], manoPrivadaCount: 4, cartasOcultasCount: 4 },
+      { id: 'p2', username: 'Beto', isReady: true, isSaved: false, isConnected: true, cartasVisibles: [], manoPrivadaCount: 4, cartasOcultasCount: 4 },
+      { id: 'p3', username: 'Pablo', isReady: true, isSaved: false, isConnected: true, cartasVisibles: [], manoPrivadaCount: 4, cartasOcultasCount: 4 },
+      { id: 'p4', username: 'Diana', isReady: true, isSaved: false, isConnected: true, cartasVisibles: [], manoPrivadaCount: 4, cartasOcultasCount: 4 },
+      { id: 'p5', username: 'Elena', isReady: true, isSaved: true, isConnected: true, cartasVisibles: [], manoPrivadaCount: 0, cartasOcultasCount: 0 },
+      { id: 'p6', username: 'Fabián', isReady: true, isSaved: false, isConnected: true, cartasVisibles: [], manoPrivadaCount: 4, cartasOcultasCount: 4 },
+    ];
+
+    const roomState = makeRoomState({
+      players: sixPlayers.map(({ id, username, isConnected }) => ({
+        id,
+        username,
+        isConnected,
+        isHost: id === 'p1',
+      })),
+      engine: {
+        currentPlayerId: 'p4',
+        players: sixPlayers,
+        myHand: {
+          manoPrivada: [{ id: 'c3', value: '3', suit: '♦' }],
+          cartasVisibles: [],
+          hiddenSlotsCount: 4,
+        },
+      },
+    });
+
+    const { container } = render(
+      <IdiotaGame roomState={roomState} myPlayerId="p3" roomId="ROOM1" />
+    );
+
+    const renderedNames = Array.from(
+      container.querySelectorAll('.opponent .opponent__name')
+    ).map((el) => el.textContent);
+
+    expect(renderedNames).toEqual(['Diana', 'Fabián', 'Ana', 'Beto']);
+  });
+
+  it('RF-31: estructura el topbar en 3 áreas semánticas (left, center con turno+temporizador, right con mazo)', () => {
+    const roomState = makeRoomState({
+      timer: { expiresAt: Date.now() + 25000, durationMs: 30000, type: 'TURN' },
+      engine: {
+        deckRemaining: 18,
+      },
+    });
+
+    const { container } = render(
+      <IdiotaGame roomState={roomState} myPlayerId="p1" roomId="ROOM1" />
+    );
+
+    const left = container.querySelector('.game__topbar-left');
+    const center = container.querySelector('.game__topbar-center');
+    const right = container.querySelector('.game__topbar-right');
+
+    expect(left).toBeTruthy();
+    expect(center).toBeTruthy();
+    expect(right).toBeTruthy();
+
+    expect(left.querySelector('.game__logo-brand')?.textContent).toMatch(/Baraja Maestra/i);
+    expect(left.querySelector('.game__logo-game')?.textContent).toMatch(/IDIOTA/i);
+
+    expect(center.querySelector('.game__phase-badge')?.textContent).toMatch(/Tu turno/i);
+    expect(within(center).getByRole('timer')).toBeInTheDocument();
+
+    expect(right.querySelector('.game__deck-info')?.textContent).toMatch(/18/);
+  });
+
+  it('RF-32: en FINISHED con 7 jugadores agrupa el listado en el contenedor scrollable .game__finished-ranking-list sin alterar el título', () => {
+    const sevenPlayers = [
+      { id: 'p1', username: 'Pablo', isReady: true, isSaved: true, isConnected: true, cartasVisibles: [], manoPrivadaCount: 0, cartasOcultasCount: 0 },
+      { id: 'p2', username: 'Ana', isReady: true, isSaved: true, isConnected: true, cartasVisibles: [], manoPrivadaCount: 0, cartasOcultasCount: 0 },
+      { id: 'p3', username: 'Luis', isReady: true, isSaved: true, isConnected: true, cartasVisibles: [], manoPrivadaCount: 0, cartasOcultasCount: 0 },
+      { id: 'p4', username: 'Diana', isReady: true, isSaved: true, isConnected: true, cartasVisibles: [], manoPrivadaCount: 0, cartasOcultasCount: 0 },
+      { id: 'p5', username: 'Elena', isReady: true, isSaved: true, isConnected: true, cartasVisibles: [], manoPrivadaCount: 0, cartasOcultasCount: 0 },
+      { id: 'p6', username: 'Fabián', isReady: true, isSaved: true, isConnected: true, cartasVisibles: [], manoPrivadaCount: 0, cartasOcultasCount: 0 },
+      { id: 'p7', username: 'Mateo', isReady: true, isSaved: false, isConnected: true, cartasVisibles: [], manoPrivadaCount: 2, cartasOcultasCount: 0 },
+    ];
+
+    const roomState = makeRoomState({
+      status: 'FINISHED',
+      players: sevenPlayers.map(({ id, username, isConnected }) => ({
+        id,
+        username,
+        isConnected,
+        isHost: id === 'p1',
+      })),
+      engine: {
+        status: 'FINISHED',
+        players: sevenPlayers,
+        loserId: 'p7',
+        savedPlayers: sevenPlayers.slice(0, 6).map((p, idx) => ({
+          id: p.id,
+          username: p.username,
+          savedAt: idx + 1,
+        })),
+        myHand: { manoPrivada: [], cartasVisibles: [], hiddenSlotsCount: 0 },
+      },
+    });
+
+    const { container } = render(
+      <IdiotaGame roomState={roomState} myPlayerId="p1" roomId="ROOM1" />
+    );
+
+    const crownBar = container.querySelector('.crown-overlay__timer-bar');
+    expect(crownBar).toBeTruthy();
+    fireEvent.animationEnd(crownBar);
+
+    expect(container.querySelector('.game__finished-trophy')?.textContent).toBe('🎉');
+    expect(screen.getByRole('heading', { name: /te salvaste/i })).toBeInTheDocument();
+
+    const rankingCard = container.querySelector('.game__finished-ranking');
+    const rankingList = container.querySelector('.game__finished-ranking-list');
+    const rankingTitle = rankingCard?.querySelector('.game__finished-ranking-title');
+
+    expect(rankingTitle).toBeTruthy();
+    expect(rankingList).toBeTruthy();
+    expect(rankingList.contains(rankingTitle)).toBe(false);
+    expect(rankingList.querySelectorAll('.game__finished-rank-entry')).toHaveLength(7);
+    expect(rankingList.querySelector('.game__finished-rank-entry--loser')).toBeTruthy();
+  });
 });

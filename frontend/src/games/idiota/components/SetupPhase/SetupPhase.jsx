@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import Card from '../../../../shared/components/Card/Card';
 import DealOverlay from '../../overlays/DealOverlay/DealOverlay';
-import { isIdiotaSpecial } from '../../idiotaRules';
+import { isIdiotaSpecial, sortIdiotaCards } from '../../idiotaRules';
 import './SetupPhase.css';
 
 export default function SetupPhase({ myHand, isMeReady, onConfirmSetup }) {
@@ -20,7 +20,7 @@ export default function SetupPhase({ myHand, isMeReady, onConfirmSetup }) {
     });
   }, []);
 
-  const pool = myHand?.manoPrivada ?? [];
+  const pool = sortIdiotaCards(myHand?.manoPrivada);
 
   if (isMeReady) {
     return (

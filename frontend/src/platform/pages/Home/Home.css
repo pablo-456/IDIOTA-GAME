@@ -81,6 +81,7 @@
 }
 
 .home__side-block {
+  flex-shrink: 0;
   background: linear-gradient(160deg, var(--felt-mid) 0%, var(--felt) 100%);
   border: 1px solid var(--gold-dim);
   border-radius: var(--radius-card);
@@ -556,7 +557,7 @@
   display: none;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1160px) {
   .home {
     flex-direction: column;
     overflow-y: auto;
@@ -589,7 +590,8 @@
     inset: 0;
     z-index: 40;
     border: none;
-    background: rgba(0, 0, 0, 0.55);
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(4px);
   }
 
   .home__sidebar {
@@ -598,9 +600,14 @@
     top: 3.5rem;
     left: 50%;
     transform: translateX(-50%);
-    width: min(100% - 2rem, 420px);
-    max-height: calc(100vh - 5rem);
+    animation: none;
+    width: min(calc(100vw - 2rem), 420px);
+    max-height: calc(100vh - 4.5rem);
     overflow-y: auto;
+    padding-bottom: 1rem;
+    box-sizing: border-box;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(201, 168, 76, 0.35) transparent;
     z-index: 51;
   }
 

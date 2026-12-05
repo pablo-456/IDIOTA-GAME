@@ -198,6 +198,10 @@ docker compose down
 - **Rate Limiting:** `RateLimiter` limita ráfagas por `socket.id` (por defecto `25` eventos cada `5000ms`), respondiendo con `server:error` (`code: 'RATE_LIMITED'`).
 - **Moderación y degradación elegante:** Nombres validados en cliente y servidor; si MongoDB falla durante la operación, `MongoConnection` y `RoomSnapshotRepository` registran el error y permiten continuar jugando en RAM.
 - **Identidad visual (UI/UX):** Mantener la estética de casino oscuro y dorado (`frontend/src/styles/theme.css`: fondos verdes oscuros, tipografías elegantes, bordes dorados, sombras y elevación con `transform: translateY` para cartas seleccionadas).
+- **Presentación en cliente (`idiotaRules.js` e `IdiotaGame`):**
+  - Las cartas visibles del jugador (`manoPrivada` y `cartasVisibles` en `SETUP`/`PLAYING`) se ordenan ascendentemente según su poder Idiota (`sortIdiotaCards`), dejando intactos los `slotIndex` de `cartasOcultas`.
+  - Los cuadros de rivales (`OpponentsRow`) se muestran en orden circular de turno desde el jugador siguiente al local (`orderOpponentsByTurn`), de modo que tras el último cuadro siga el turno propio.
+  - La barra superior de partida (`.game__topbar`) usa CSS Grid responsive (`left`/`center`/`right` en escritorio y 2 filas en `<= 900px`) sin `position: absolute` superpuesto; la pantalla `FINISHED` agrupa el ranking dentro de `.game__finished-ranking-list` con scroll vertical interno para soportar hasta 7 jugadores sin tapar el encabezado.
 
 ## 9. Pendientes conocidos
 

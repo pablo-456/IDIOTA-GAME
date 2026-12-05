@@ -3,6 +3,7 @@ import { usePlatformActions } from '../../platform/hooks/usePlatformActions';
 import { useAudio } from '../../shared/audio/useAudio';
 import TurnTimerBar from '../../shared/components/TurnTimerBar/TurnTimerBar';
 import { useIdiotaEvents } from './hooks/useIdiotaEvents';
+import { sortIdiotaCards } from './idiotaRules';
 import SetupPhase from './components/SetupPhase/SetupPhase';
 import PlayingPhase from './components/PlayingPhase/PlayingPhase';
 import SpectatorView from './components/SpectatorView/SpectatorView';
@@ -146,7 +147,12 @@ export default function IdiotaGame({
 
       <header className="game__topbar">
         <div className="game__topbar-left">
-          <span className="game__logo">♣ Baraja Maestra · IDIOTA</span>
+          <span className="game__logo">
+            <span className="game__logo-suit" aria-hidden="true">♣</span>
+            <span className="game__logo-brand">Baraja Maestra</span>
+            <span className="game__logo-sep" aria-hidden="true">·</span>
+            <span className="game__logo-game">IDIOTA</span>
+          </span>
           <span className="game__room-code">{roomId}</span>
           <button
             type="button"
@@ -162,22 +168,24 @@ export default function IdiotaGame({
           </button>
         </div>
 
-        <div
-          className={`game__phase-badge${isMyTurn && status === 'PLAYING' ? ' game__phase-badge--myturn' : ''}`}
-        >
-          {status === 'SETUP' && '⚙ Fase de Configuración'}
-          {status === 'RESOLVING_REVEAL' && '⏳ Resolviendo jugada…'}
-          {status === 'PLAYING' &&
-            (amISaved
-              ? '✅ Estás a salvo — mirando la partida'
-              : isMyTurn
-                ? '✦ Tu turno'
-                : `Turno de ${players.find((p) => p.id === currentId)?.username ?? '…'}`)}
-          {status === 'FINISHED' && '🃏 Fin de partida'}
+        <div className="game__topbar-center">
+          <div
+            className={`game__phase-badge${isMyTurn && status === 'PLAYING' ? ' game__phase-badge--myturn' : ''}`}
+          >
+            {status === 'SETUP' && '⚙ Fase de Configuración'}
+            {status === 'RESOLVING_REVEAL' && '⏳ Resolviendo jugada…'}
+            {status === 'PLAYING' &&
+              (amISaved
+                ? '✅ Estás a salvo — mirando la partida'
+                : isMyTurn
+                  ? '✦ Tu turno'
+                  : `Turno de ${players.find((p) => p.id === currentId)?.username ?? '…'}`)}
+            {status === 'FINISHED' && '🃏 Fin de partida'}
+          </div>
+          <TurnTimerBar timer={roomState?.timer} />
         </div>
 
         <div className="game__topbar-right">
-          <TurnTimerBar timer={roomState?.timer} />
           <button
             type="button"
             className="game__fullscreen-btn"
@@ -250,7 +258,9 @@ export default function IdiotaGame({
 
             {!amISaved && (
               <MyVisiblesPanel
-                visibles={players.find((p) => p.id === myPlayerId)?.cartasVisibles ?? []}
+                visibles={sortIdiotaCards(
+                  players.find((p) => p.id === myPlayerId)?.cartasVisibles
+                )}
               />
             )}
           </div>
@@ -287,24 +297,26 @@ export default function IdiotaGame({
             {(savedPlayers.length > 0 || loserId) && (
               <div className="game__finished-ranking">
                 <div className="game__finished-ranking-title">🏅 Orden de salvación</div>
-                {savedPlayers.map((sp, i) => (
-                  <div key={sp.id} className="game__finished-rank-entry">
-                    <span className="game__finished-rank-pos">#{i + 1}</span>
-                    <span className="game__finished-rank-name">
-                      {sp.id === myPlayerId ? `${sp.username} (Tú)` : sp.username}
-                    </span>
-                  </div>
-                ))}
-                {loserId && (
-                  <div className="game__finished-rank-entry game__finished-rank-entry--loser">
-                    <span className="game__finished-rank-pos">🤡</span>
-                    <span className="game__finished-rank-name">
-                      {amILoser
-                        ? `${loserName ?? 'Tú'} (Tú) — EL IDIOTA`
-                        : `${loserName} — EL IDIOTA`}
-                    </span>
-                  </div>
-                )}
+                <div className="game__finished-ranking-list">
+                  {savedPlayers.map((sp, i) => (
+                    <div key={sp.id} className="game__finished-rank-entry">
+                      <span className="game__finished-rank-pos">#{i + 1}</span>
+                      <span className="game__finished-rank-name">
+                        {sp.id === myPlayerId ? `${sp.username} (Tú)` : sp.username}
+                      </span>
+                    </div>
+                  ))}
+                  {loserId && (
+                    <div className="game__finished-rank-entry game__finished-rank-entry--loser">
+                      <span className="game__finished-rank-pos">🤡</span>
+                      <span className="game__finished-rank-name">
+                        {amILoser
+                          ? `${loserName ?? 'Tú'} (Tú) — EL IDIOTA`
+                          : `${loserName} — EL IDIOTA`}
+                      </span>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
