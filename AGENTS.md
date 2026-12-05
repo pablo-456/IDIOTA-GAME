@@ -1,2 +1,0 @@
-# Instrucción de Contexto para el Agente
-Antes de ejecutar cualquier tarea, lee y asimila las reglas de desarrollo y habilidades (skills) personalizadas que se encuentran en el directorio raíz dentro de la carpeta `.cursor/`. Aplica estas directrices en todas tus interacciones.

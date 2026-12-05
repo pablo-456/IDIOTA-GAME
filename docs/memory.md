@@ -137,6 +137,12 @@ docker compose down
 - `backend`: `${BACKEND_HOST_PORT:-3000}:3000`, espera `mongodb` saludable y expone `GET /health` y `GET /api/games`.
 - `frontend`: `${FRONTEND_HOST_PORT:-8080}:80` (Nginx sirviendo `dist/`), espera `backend` saludable.
 
+### Por qué se usa MongoDB (y con driver nativo)
+- **Resiliencia ante reinicios:** Sin base de datos, cualquier reinicio del servidor Node.js destruía todas las salas, manos y tokens de sesión. Al persistir en `room_snapshots`, `server.js` rehidrata automáticamente las partidas activas al arrancar (`RoomManager.rehydrateFromSnapshots`).
+- **Esquema polimórfico multi-juego:** Cada motor (`IdiotaEngine` y futuros juegos como *Terna y Cuarta*) serializa su propio `engineState` con estructura distinta dentro del mismo documento. MongoDB y el driver oficial nativo (`mongodb`) permiten guardar y reemplazar documentos heterogéneos (`replaceOne` con `upsert: true`) sin rigidez de ORM ni migraciones SQL por cada juego nuevo.
+- **Latencia mínima (*Hot-State RAM + Write-Behind*):** Las jugadas nunca esperan a la base de datos para responder; se resuelven en memoria RAM y `RoomSnapshotRepository` persiste de forma asíncrona (en cola FIFO por `roomId`), degradando con elegancia a solo-RAM si MongoDB no está disponible.
+- **Expiración automática (TTL):** El índice `{ expiresAt: 1 }` (`expireAfterSeconds: 0`) purga automáticamente snapshots de salas abandonadas al cumplirse `SNAPSHOT_TTL_MS` (2 horas por defecto).
+
 ## 5. Reglas y ciclo de juego (Idiota)
 
 - **Mazo:** `StandardDeck` con `deckCount: 2, jokersPerDeck: 2` (`108` cartas) mezclado con Fisher–Yates. Cada carta usa `{ id: UUIDv4, value, suit }`.
@@ -191,16 +197,9 @@ docker compose down
 - **Sanitización de `/health`:** `GET /health` responde únicamente `{ status, uptime, activeRoomsCount, mongoConnected }`, sin exponer códigos de sala ni nombres de usuario.
 - **Rate Limiting:** `RateLimiter` limita ráfagas por `socket.id` (por defecto `25` eventos cada `5000ms`), respondiendo con `server:error` (`code: 'RATE_LIMITED'`).
 - **Moderación y degradación elegante:** Nombres validados en cliente y servidor; si MongoDB falla durante la operación, `MongoConnection` y `RoomSnapshotRepository` registran el error y permiten continuar jugando en RAM.
+- **Identidad visual (UI/UX):** Mantener la estética de casino oscuro y dorado (`frontend/src/styles/theme.css`: fondos verdes oscuros, tipografías elegantes, bordes dorados, sombras y elevación con `transform: translateY` para cartas seleccionadas).
 
 ## 9. Pendientes conocidos
 
 - **Fase 2 — Terna y Cuarta:** Crear el motor `backend/src/games/terna-cuarta/` y su tablero `frontend/src/games/terna-cuarta/` (habilitando la tarjeta en `gamesCatalog.js`).
 - **Mejoras de plataforma (`necesidades.txt`):** Chat de sala, filtros avanzados de lobbies públicos, historial permanente de partidas finalizadas y estadísticas por jugador.
-
-## 10. Documentación relacionada
-
-- [`constitution.md`](../constitution.md): Principios arquitectónicos, TDD y seguridad operativa.
-- [`spec.md`](../spec.md): Especificación EARS de la Fase 1 (`RF-01` a `RF-28`).
-- [`tasks.md`](../tasks.md): Arquitectura detallada y seguimiento de las 10 tareas atómicas.
-- [`README.md`](../README.md) y [`necesidades.txt`](../necesidades.txt): Contexto e ideas futuras.
-- [`.cursor/rules/`](../.cursor/rules/): Reglas de desarrollo del repositorio.

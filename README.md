@@ -1,71 +1,42 @@
-# 🃏 IDIOTA - Juego de Cartas Multijugador Online
+# ♛ Baraja Maestra — Juegos de Cartas Multijugador Online
 
-¡Bienvenido a **IDIOTA**! Un juego de cartas multijugador online en tiempo real diseñado con una estética premium de casino oscuro y dorado. El proyecto está construido con una arquitectura moderna utilizando comunicación bidireccional por WebSockets para una sincronización instantánea entre jugadores.
+¡Bienvenido a **Baraja Maestra**! Tu mesa virtual de juegos de cartas clásicos para disfrutar con amigos en tiempo real desde el navegador, con una estética elegante de casino oscuro y dorado, animaciones fluidas, música ambiental y efectos de sonido.
 
-Actualmente, el juego se encuentra en una versión **Beta Funcional**, con el motor lógico, el sistema de salas dinámicas y la interfaz interactiva completamente operativos.
-
----
-
-## 🚀 Características Principales
-
-*   **Multijugador en Tiempo Real:** Conexión fluida e instantánea mediante WebSockets (Socket.io).
-*   **Sistema de Salas Dinámico:** Creación de partidas con códigos aleatorios únicos y unión de jugadores en tiempo real.
-*   **Lobby Interactivo:** Gestión de jugadores antes de iniciar, con barras de progreso que validan el mínimo de participantes requeridos.
-*   **Fase de Selección Estratégica (Setup):** Al arrancar, cada jugador recibe 8 cartas y debe elegir estratégicamente 4 para dejarlas visibles en la mesa y 4 para su mano oculta.
-*   **Estética Visual Premium:** Interfaz responsiva inspirada en tapetes de casino de alta gama, con efectos visuales dinámicos al seleccionar y lanzar cartas.
+Crea una sala privada en segundos, comparte el código de invitación y juega sin necesidad de cuentas ni registros.
 
 ---
 
-## 📜 Reglas del Juego e Implementación Lógica
+## 🎲 Juegos en la Plataforma
 
-El motor del backend gestiona un mazo de 104 cartas (mezcladas mediante el algoritmo Fisher-Yates) y aplica las siguientes reglas de juego:
+### 🃏 Idiota *(Disponible · 3 a 7 jugadores)*
+Un juego rápido de estrategia, memoria y un toque de azar puro donde el objetivo es simple: **quedarte sin cartas antes que los demás y evitar ser coronado como el Idiota de la mesa.**
 
-*   **Validación de Turnos:** Un jugador solo puede lanzar cartas que sean mayores o iguales a la última carta presente en la pila central de la mesa.
-*   **Cartas Especiales:**
-    *   **El '2':** Reinicia el valor de la mesa.
-    *   **El '8' / Joker:** Queman la mesa por completo y otorgan un turno extra al jugador.
-*   **Mecánicas Avanzadas de Recogida (Reglas de la Casa):**
-    *   **Penalización por Bloqueo:** Si un jugador no puede responder a la mesa, debe recoger todo el pozo acumulado a su mano privada. Al hacerlo, **este mismo jugador reinicia la ronda** abriendo la mesa vacía.
-    *   **Recogida Voluntaria:** Durante su turno, un jugador puede elegir por pura estrategia llevarse todas las cartas de la mesa a su mano (incluso si tiene cartas válidas para jugar). Al igual que la penalización, su turno termina y él mismo abre la nueva ronda con la combinación de cartas que desee.
+### ♠ Terna y Cuarta *(Próximamente · 2 a 6 jugadores)*
+Próximo título en camino para armar ternas y escaleras por rondas dentro de la misma plataforma.
 
 ---
 
-## 🛠️ Arquitectura Tecnológica
+## ✨ Pensado para Jugar Sin Interrupciones
 
-El proyecto se divide en una estructura limpia de dos carpetas principales (Mono-repo):
-
-### 🖥️ Backend (`/backend`)
-*   **Node.js & Express:** Servidor base para el entorno de ejecución.
-*   **Socket.io:** Gestión de eventos globales, estado de las salas y sincronización del estado del juego en la memoria RAM del servidor.
-*   **Lógica en Memoria:** Estructura eficiente basada en modelos de JavaScript (`Game.js`) sin dependencias de bases de datos pesadas para esta fase.
-
-### 🎨 Frontend (`/frontend`)
-*   **React (Vite):** Interfaz de usuario rápida, reactiva y modular.
-*   **Hooks Personalizados:** Implementación de `useSocket` para desacoplar la conexión de la lógica visual.
-*   **CSS3 Moderno:** Estilos estilizados con variables globales y efectos de transformación (`translateY`) para la interacción de las cartas.
+- **Salas Privadas Instantáneas:** Elige el juego, ingresa tu nombre y comparte un código único de 6 letras con tus amigos.
+- **Reconexión Automática:** Si se te cae el internet o cierras la pestaña por error, al volver entras directamente en tu partida y con tus mismas cartas.
+- **Revancha en un Clic:** Al terminar la ronda, el anfitrión puede regresar a toda la mesa al lobby para jugar otra partida sin volver a crear la sala.
+- **Partidas Dinámicas:** Temporizador de turno integrado para que ningún jugador distraído congele la mesa.
+- **Juego Limpio:** Las cartas boca abajo se mantienen secretas en el servidor hasta el momento exacto en que se voltean en la mesa.
 
 ---
 
-## 📦 Instalación y Configuración Local
+## 📜 Cómo se juega a *Idiota*
 
-Para levantar el proyecto en tu máquina local, sigue estos pasos:
+1. **Preparación:** Cada jugador recibe **4 cartas ocultas** boca abajo (nadie puede verlas) y **8 cartas** para elegir **4 visibles** sobre la mesa y **4 en su mano privada**.
+2. **La Mesa y los Turnos:** En tu turno debes lanzar una o más cartas del **mismo valor** que igualen o superen la carta más alta del centro (`3 < 4 < 5 < 6 < 7 < 9 < 10 < J < Q < K < A`). Mientras queden cartas en el mazo central, robas automáticamente hasta tener 4 en mano.
+3. **Cartas Especiales:**
+   - **El `2` (Reinicio):** Se puede jugar sobre cualquier carta y reinicia el valor de la mesa a cero (no quema la pila).
+   - **El `8` y el `JOKER` (Quemar):** Queman todas las cartas acumuladas en la mesa y te regalan un **turno extra inmediato**.
+4. **Recoger el Pozo:** Si no puedes responder (o decides no hacerlo por estrategia), recoges toda la pila acumulada y **tú mismo abres la nueva ronda** con la mesa vacía.
+5. **Las 3 Zonas:** Primero vacías tu mano privada, luego tus cartas visibles y, al final, te la juegas volteando tus **4 cartas ocultas al azar** una por una.
+6. **Final:** Quienes se quedan sin cartas quedan a salvo como espectadores. El último jugador con cartas pierde la ronda.
 
-1. Clonar el repositorio e instalar dependencias
+---
 
-cd idiota-game
-
-2. Configurar y encender el Backend
-
-cd backend
-npm install
-node src/server.js
-
-Deberías ver el mensaje de confirmación: "Servidor IDIOTA en puerto 3000"
-
-3. Configurar y encender el Frontend
-Abre una nueva pestaña en tu terminal y ejecuta:
-
-Bash
-cd frontend
-npm install
-npm run dev
+*Hecho para pasar un buen rato entre amigos. ¡Reparte las cartas y que comience la partida!* ♠ ♥ ♦ ♣
