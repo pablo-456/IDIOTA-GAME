@@ -11,6 +11,7 @@ comandos.txt
 
 # Entornos de desarrollo y empaquetadores (Vite / Node)
 .env
+.env.example
 .env.local
 .env.development.local
 .env.test.local

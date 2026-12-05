@@ -1,307 +1,206 @@
-# Memoria del proyecto IDIOTA-GAME
+# Memoria del proyecto Baraja Maestra (IDIOTA-GAME)
 
-Documento de referencia para desarrollo y mantenimiento. Resume la arquitectura,
-el comportamiento vigente y las instrucciones operativas del repositorio. Se
-contrasta con el código actual; si una descripción histórica difiere del código,
-prevalece la implementación.
+Documento técnico consolidado y vigente del repositorio. Resume la arquitectura
+*Vertical Slice* multi-juego, el comportamiento real del código, el contrato
+WebSocket, la persistencia en MongoDB y la operación con Docker. Si alguna
+referencia histórica difiere de la implementación actual, prevalece el código.
 
 ## 1. Resumen
 
-IDIOTA es un juego de cartas multijugador en tiempo real para navegador. El
-repositorio es un monorepo con un cliente React/Vite y un servidor Node.js,
-Express y Socket.IO. El servidor es autoritativo para el estado y las reglas de
-cada partida; las salas y sesiones viven en memoria RAM, sin base de datos.
+**Baraja Maestra** es una plataforma de juegos de cartas multijugador en tiempo
+real para navegador construida con React/Vite en el cliente y Node.js, Express,
+Socket.IO y MongoDB en el servidor.
 
-- Estado del producto descrito en la documentación técnica: beta funcional.
-- Jugadores por partida: de 3 a 7.
-- Estados de juego: `LOBBY`, `SETUP`, `PLAYING` y `FINISHED`.
-- Interfaz en español con estética de casino oscuro y dorado.
-- Salas privadas disponibles; la infraestructura de salas públicas existe, pero
-  está desactivada por defecto.
+- **Arquitectura:** Plataforma agnóstica (`platform/`) + utilidades compartidas
+  (`shared/`) + módulos verticales por juego (`games/<juego>/`), en backend y
+  frontend.
+- **Primer juego activo (`idiota`):** De 3 a 7 jugadores, estados
+  `LOBBY → SETUP → PLAYING ↔ RESOLVING_REVEAL → FINISHED`, con revancha directa
+  (`room:play_again`) sin recargar la página.
+- **Segundo juego planificado (`terna-cuarta`):** Visible en el catálogo de inicio
+  como *Próximamente* (deshabilitado; pendiente de Fase 2).
+- **Persistencia híbrida:** Las jugadas se resuelven en memoria RAM (*Hot-State*)
+  y cada cambio relevante guarda asíncronamente un *snapshot* en MongoDB
+  (`room_snapshots`) con índice TTL de 2 horas para rehidratar salas tras
+  reinicios del servidor.
+- **Salas públicas:** Soportadas en el código pero desactivadas por defecto
+  mediante `PUBLIC_ROOMS_ENABLED=false`.
 
 ## 2. Arquitectura y estructura
 
 ```text
+docker-compose.yml                Orquestación: mongodb, mongo-express, backend, frontend
+.env.example                      Plantilla de variables de entorno (copiar a .env)
+constitution.md                   Principios rectores SDD, TDD y seguridad
+spec.md                           Especificación funcional Fase 1 (EARS, RF-01..RF-28)
+tasks.md                          Plan técnico y checklist TDD
 backend/
+  Dockerfile                      Imagen Node 20 Alpine (usuario no-root + healthcheck)
+  vitest.config.mjs               Configuración de pruebas en entorno Node
   src/
-    server.js                      Express, Socket.IO, eventos y validaciones de transporte
-    constants/features.js          Feature flags del servidor
-    controllers/roomController.js  Salas, sesiones y desconexiones
-    models/Game.js                 Estado y reglas de una partida
-    models/Deck.js                 Construcción, mezcla y robo de cartas
-    utils/usernameModeration.js    Moderación básica de nombres
+    server.js                     Bootstrap Express/Socket.IO, /health, /api/games, cierre limpio
+    config/env.js                 Carga centralizada de variables de entorno y CORS
+    shared/
+      StandardDeck.js             Mazo estándar agnóstico (IDs UUID v4 opacos)
+      usernameModeration.js       Moderación y validación de nombres de jugador
+    games/
+      GameRegistry.js             Fábrica y registro polimórfico por gameType
+      idiota/
+        index.js                  Definición del juego Idiota (minPlayers: 3, maxPlayers: 7)
+        idiotaRules.js            Reglas puras (jerarquía, '2' reset, '8'/'JOKER' burn)
+        IdiotaEngine.js           Motor determinista con Fog of War y RESOLVING_REVEAL
+    platform/
+      Room.js                     Sala agnóstica (playerId UUID != socketId, snapshots)
+      RoomManager.js              Gestión RAM, gracia 45s, hooks write-behind y rehidratación
+      TurnTimer.js                Reloj cancelable por sala (SETUP, TURN, REVEAL_RESOLVE)
+      RateLimiter.js              Ventana deslizante por socket contra abuso/spam
+      socketRouter.js             Enrutador Socket.IO desacoplado de reglas de juego
+    infrastructure/mongo/
+      mongoClient.js              Conexión resiliente con driver oficial `mongodb`
+      RoomSnapshotRepository.js   Upsert con expiresAt (TTL) y degradación elegante
 frontend/
+  Dockerfile                      Build multi-stage (node:20-alpine → nginx:1.27-alpine)
+  nginx.conf                      Fallback SPA y caché para assets estáticos
+  vite.config.js                  Vite 5 + Vitest (jsdom + testSetup.js)
   src/
-    App.jsx                        Navegación y composición de páginas
-    pages/                         Home, Lobby, Game, PublicLobbies y Blog
-    components/                    Cartas, mesa, fases, overlays y controles
-    hooks/                         Conexión, sesión, acciones, eventos y audio
-    constants/                     Eventos de Socket.IO, reglas de presentación y flags
-    utils/                         Sesión local y moderación de nombres
-    styles/                        Tema visual
+    App.jsx                       Shell de navegación HOME → PUBLIC_LOBBIES → LOBBY → GAME
+    platform/
+      constants/gamesCatalog.js   Catálogo visual de Baraja Maestra
+      hooks/                      useSocket.js, useRoomSession.js, usePlatformActions.js
+      components/GameHost.jsx     Montaje polimórfico del tablero según gameType
+      pages/                      Home, Lobby, PublicLobbies, Blog
+    shared/
+      audio/useAudio.js           Wrapper sobre audioEngine, music y sfx
+      components/                 Card (agnóstico, normaliza JOKER), TurnTimerBar, MuteButton
+      constants/                  socketEvents.js, features.js
+      utils/                      roomSession.js, usernameModeration.js
+    games/idiota/
+      IdiotaGame.jsx              Shell de Idiota con revancha sin reload
+      idiotaRules.js              Helpers de presentación (2, 8, JOKER)
+      hooks/useIdiotaEvents.js    Suscripción a game:event
+      components/                 SetupPhase, PlayingPhase, SpectatorView, BoardCenter, etc.
+      overlays/                   StartRoulette, Deal, CardReveal, LastHiddenCard, SpecialPlay, Crown
 docs/
-  memory.md                        Esta referencia consolidada
-  IDIOTA-Documentacion-Tecnica-IEEE*.docx
-README.md                           Introducción y guía rápida del repositorio
-necesidades.txt                     Lista de mejoras e ideas pendientes
-comandos.txt                        Comandos rápidos heredados
+  memory.md                       Esta referencia consolidada
 ```
-
-### Responsabilidades principales
-
-- `backend/src/server.js`: configura HTTP/CORS/Socket.IO, valida entradas y
-  permisos de eventos, ejecuta acciones de sala y transmite actualizaciones.
-- `backend/src/controllers/roomController.js`: mantiene los juegos, la relación
-  socket-sala, los tokens de sesión y los temporizadores de desconexión.
-- `backend/src/models/Game.js`: estado de la partida, jugadores, fases, turnos,
-  zonas de cartas, reglas y serialización pública/privada.
-- `backend/src/models/Deck.js`: crea y mezcla las cartas y expone operaciones de
-  robo.
-- `frontend/src/hooks/useSocket.js`: instancia compartida de Socket.IO,
-  reconexión y despertar del servidor.
-- `frontend/src/hooks/useRoomSession.js`: estado de la sala y persistencia local
-  de la sesión.
-- `frontend/src/hooks/useGameActions.js` y `useGameEvents.js`: emisión de
-  acciones y recepción de eventos del juego.
-- `frontend/src/constants/socketEvents.js`: nombres compartidos de eventos del
-  cliente.
-- `frontend/src/constants/cardRules.js`: ayudas de presentación; la validación
-  real de jugadas corresponde al backend.
-
-Mantener separadas las reglas de negocio, el transporte y la interfaz. Validar
-siempre las acciones en el servidor antes de difundir cambios.
 
 ## 3. Tecnologías y comandos
 
-### Backend
-
-- Node.js 18 o posterior.
-- Express 4 y Socket.IO 4.
-- Módulos CommonJS.
-- Directorio: `backend/`.
+### Backend (`backend/`)
+- Node.js 20+, Express 4, Socket.IO 4, driver oficial `mongodb` 6, `cors` y `vitest`.
+- Módulos CommonJS en `src/`; suites de test en Vitest (`__tests__/*.test.js`).
 
 ```powershell
 cd backend
 npm install
-npm start
+npm test
+npm run dev     # nodemon src/server.js
+npm start       # node src/server.js
 ```
 
-El script `npm run dev` inicia `nodemon src/server.js`.
-
-### Frontend
-
-- React 18, React DOM 18, Socket.IO Client 4 y Vite 5.
-- JSX y módulos ES.
-- Directorio: `frontend/`.
+### Frontend (`frontend/`)
+- React 18, React DOM 18, Socket.IO Client 4, Vite 5, Vitest, `@testing-library/react` y `jsdom`.
 
 ```powershell
 cd frontend
 npm install
-npm run dev
+npm test
+npm run dev     # http://localhost:5173
+npm run build   # Genera dist/ para producción
 ```
 
-El servidor Vite local usa normalmente `http://localhost:5173`. Para comprobar
-la compilación de producción:
-
+### Stack completo con Docker (raíz del repositorio)
 ```powershell
-npm run build
+Copy-Item .env.example .env
+docker compose up --build -d
+docker compose ps
+docker compose down
 ```
-
-No hay scripts de pruebas automatizadas definidos en los manifiestos actuales.
-
-### Desarrollo local
-
-Ejecutar el backend y el frontend en terminales separadas. El backend escucha
-por defecto en el puerto `3000`; la ruta `GET /health` devuelve el estado del
-servidor, las salas activas y el uptime.
 
 ## 4. Configuración y despliegue
 
-### Variables y direcciones
+### Variables de entorno
+- **Plantilla versionada:** [`.env.example`](../.env.example). **Archivo local (ignorado en Git):** `.env`.
+- **Backend (`backend/src/config/env.js`):**
+  - `PORT` (default `3000`)
+  - `MONGO_URI` (en Docker: `mongodb://mongodb:27017`; si se omite en local, opera solo en memoria RAM)
+  - `MONGO_DB_NAME` (default `baraja_maestra`)
+  - `PUBLIC_ROOMS_ENABLED` (`'true'` para habilitar salas públicas; default `false`)
+  - `FRONTEND_URL` (origen CORS adicional, en Docker `http://localhost:8080`)
+  - `DISCONNECT_GRACE_MS` (default `45000`), `SNAPSHOT_TTL_MS` (default `7200000`), `RATE_LIMIT_MAX` (`25`), `RATE_LIMIT_WINDOW_MS` (`5000`).
+- **Frontend:** `VITE_SERVER_URL` (build-time en Vite; en desarrollo local apunta a `http://localhost:3000` o detecta `.devtunnels.ms`), `VITE_PUBLIC_ROOMS_ENABLED` (`'true'` para mostrar salas públicas activas).
 
-- Backend: `PORT` (por defecto `3000`) y `FRONTEND_URL` (origen adicional
-  permitido por CORS).
-- Frontend: `VITE_SERVER_URL` (sobrescribe la dirección del backend).
-- Si no se define `VITE_SERVER_URL`, el cliente usa `http://localhost:3000` en
-  desarrollo, detecta el host equivalente en Dev Tunnels y en producción usa
-  `https://idiota-backend.onrender.com`.
-- El backend permite, además, el origen publicado
-  `https://idiota-game.vercel.app`, `http://localhost:5173`,
-  `http://localhost:3000` y subdominios `.devtunnels.ms`.
+### Topología Docker (`docker-compose.yml`)
+- Red aislada `baraja_net` y volumen persistente `baraja_mongo_data` (`/data/db`).
+- `mongodb` (`mongo:7`): expuesto en `${MONGO_HOST_PORT:-27018}:27017` para evitar colisión con instancias locales en `27017`; `healthcheck` con `mongosh`.
+- `mongo-express`: visor web en `${MONGO_EXPRESS_PORT:-8081}:8081` esperando `mongodb` saludable.
+- `backend`: `${BACKEND_HOST_PORT:-3000}:3000`, espera `mongodb` saludable y expone `GET /health` y `GET /api/games`.
+- `frontend`: `${FRONTEND_HOST_PORT:-8080}:80` (Nginx sirviendo `dist/`), espera `backend` saludable.
 
-Los endpoints de despliegue son valores configurados en el código y en la
-documentación existente; confirmar su vigencia en las plataformas antes de
-operaciones de publicación.
+## 5. Reglas y ciclo de juego (Idiota)
 
-### Infraestructura documentada
-
-- Frontend: Vercel.
-- Backend: Render. El servicio gratuito puede entrar en reposo; el cliente
-  intenta despertarlo mediante `GET /health` y Socket.IO vuelve a conectar
-  automáticamente.
-- El hook de Socket.IO usa reintentos ilimitados, demora máxima de 10 segundos
-  y timeout de conexión de 20 segundos.
-- Un monitor externo que consulte `/health` puede reducir los cold starts, pero
-  no es parte del repositorio.
-
-### Salas públicas
-
-`PUBLIC_ROOMS_ENABLED` se declara por separado en
-`backend/src/constants/features.js` y `frontend/src/constants/features.js`.
-Ambos valores deben coincidir. Actualmente los dos son `false`.
-
-Para habilitar salas públicas intencionalmente:
-
-1. Cambiar el flag en ambos archivos.
-2. Reiniciar el backend.
-3. Actualizar/recompilar y volver a desplegar el frontend según el entorno.
-
-Con el flag desactivado, el cliente muestra la opción como no disponible y el
-servidor no publica el listado ni acepta la función pública.
-
-## 5. Reglas y ciclo de juego
-
-### Mazo y jerarquía
-
-El mazo actual contiene **108 cartas**: dos barajas de 54 cartas, cada una con
-44 cartas ordinarias (3, 4, 5, 6, 7, 9, 10, J, Q, K, A en cuatro palos), cuatro
-2, cuatro 8 y dos jokers. Se mezcla con Fisher–Yates.
-
-- Jerarquía ordinaria: `3 < 4 < 5 < 6 < 7 < 9 < 10 < J < Q < K < A`.
-- Se permite jugar una o varias cartas del mismo valor.
-- Una carta ordinaria debe tener poder igual o mayor al de la carta superior de
-  la pila.
-- El `2` reinicia el poder requerido a cero; no quema la pila.
-- El `8` y el `JOKER` queman la pila y otorgan otro turno.
-
-### Reparto y turnos
-
-1. La sala espera de 3 a 7 jugadores en `LOBBY`.
-2. El anfitrión inicia la configuración. Cada jugador recibe 4 cartas ocultas
-   y 8 cartas para elegir.
-3. Cada persona elige exactamente 4 de las 8 para dejarlas visibles; las otras
-   4 pasan a su mano privada. La partida comienza cuando todos confirman.
-4. El primer turno se escoge al azar.
-5. Al jugar, el servidor roba del mazo para completar hasta 4 cartas en la mano
-   privada, cuando queden cartas disponibles.
-6. Se juega primero desde la mano privada; al agotarla, desde las visibles y
-   finalmente desde las ocultas.
-7. Un jugador que se queda sin cartas queda salvado/espectador. El último
-   jugador con cartas es el perdedor (el “idiota”) y termina la partida.
-
-### Recogidas y cartas ocultas
-
-- La recogida voluntaria o forzada mueve la pila a la zona activa del jugador.
-- Quien recoge conserva el turno y abre la siguiente ronda con la pila vacía.
-- Una carta oculta que no puede responder se revela; el servidor completa la
-  recogida forzada después del breve intervalo de revelación.
-- Una carta oculta válida se revela al jugarse.
+- **Mazo:** `StandardDeck` con `deckCount: 2, jokersPerDeck: 2` (`108` cartas) mezclado con Fisher–Yates. Cada carta usa `{ id: UUIDv4, value, suit }`.
+- **Jerarquía ordinaria:** `3 < 4 < 5 < 6 < 7 < 9 < 10 < J(11) < Q(12) < K(13) < A(14)`.
+- **Cartas especiales:**
+  - `'2'` (*reset*): se juega sobre cualquier carta y baja el poder requerido de la pila a `0` sin quemar.
+  - `'8'` y `'JOKER'` (*burn*): queman la pila acumulada y otorgan turno extra al mismo jugador.
+  - **Regla descartada:** Acumular cuatro cartas iguales consecutivas en la pila **no** quema la pila.
+- **Fases:**
+  1. `SETUP`: cada jugador recibe `4` cartas ocultas y `8` de elección; confirma `4` visibles (`CONFIRM_SETUP`) y las otras `4` pasan a su `manoPrivada`. Al confirmar todos, se sortea el primer turno.
+  2. `PLAYING`: se juega en orden estricto `manoPrivada` → `cartasVisibles` → `cartasOcultas`. Mientras quede mazo se roba hasta tener `4` en `manoPrivada`.
+  3. `RESOLVING_REVEAL`: al jugar una carta oculta (`PLAY_HIDDEN` con `slotIndex`) que falla contra la pila (3s o 5s si es la última) o al revelar la última carta oculta válida (5s), el motor bloquea nuevos comandos hasta que vence `TurnTimer('REVEAL_RESOLVE')`.
+  4. `FINISHED`: quien agota todas sus cartas se salva (`savedPlayers`). Al quedar `1` jugador activo, es declarado `loserId` (el *idiota*).
+- **Recogida:** Quien recoge la pila (voluntaria o forzada) conserva el turno y abre la mesa vacía. Si recoge estando en `cartasVisibles`, las cartas recogidas se suman a su zona jugable privada sin exponerse en `cartasVisibles` públicas de los rivales.
+- **Anti-AFK (`TurnTimer`):** Timeout de `60s` en `SETUP` (auto-elige 4 visibles) y `60s` en `PLAYING` (juega la menor carta válida o recoge la pila para destrabar el turno).
 
 ## 6. Salas, estados y sesiones
 
-El orden de jugadores determina el orden de turnos. El anfitrión es quien crea
-la sala. Los códigos de sala son de seis caracteres. Solo se admiten nuevos
-jugadores mientras la sala está en `LOBBY`; el máximo es 7.
-
-```text
-LOBBY → SETUP → PLAYING → FINISHED
-```
-
-El estado y las sesiones son efímeros: un reinicio o redeploy del proceso borra
-las salas, los tokens y los temporizadores.
-
-### Reconexión
-
-- Al crear o unirse a una sala, el servidor emite un `sessionToken`.
-- El cliente lo guarda en `localStorage` bajo la clave
-  `idiota_room_session`, junto con el código de sala y el nombre.
-- Una desconexión inicia una gracia de 45 segundos; el jugador aparece
-  desconectado y se omite en los turnos.
-- Al reconectar, el cliente envía `rejoin_session`; el servidor reasocia la
-  sesión al nuevo `socket.id` y devuelve el estado privado correspondiente.
-- Si vence la gracia, el servidor elimina al jugador y notifica a la sala.
-- `leave_room` es una salida voluntaria inmediata, sin periodo de gracia.
-
-No es autenticación de cuentas: el token solo identifica una sesión temporal en
-memoria.
+- Cada participante recibe un `playerId` UUID inmutable y un `sessionToken` UUID al unirse (`Room.js`). El `socketId` es solo un enlace de transporte mutable.
+- **Ciclo de la sala:** `LOBBY` → `SETUP` → `PLAYING` ↔ `RESOLVING_REVEAL` → `FINISHED`.
+- **Revancha (`room:play_again`):** En `FINISHED`, el anfitrión puede devolver la sala a `LOBBY` conservando jugadores y sesiones sin recargar el navegador.
+- **Reconexión y gracia:** Una caída de socket otorga `45s` de gracia. El cliente guarda la sesión en `localStorage` bajo `baraja_maestra_session` y emite `room:rejoin` al reconectar.
+- **Rehidratación:** Al iniciar `server.js` con MongoDB disponible, carga snapshots no expirados de `room_snapshots` y restaura las salas y `tokenToSession` en RAM.
 
 ## 7. Contrato de eventos Socket.IO
 
-Las acciones se validan en `server.js` y `Game.js`. Los errores se envían al
-socket que originó la acción mediante `error` con `{ message }`. Los nombres
-canónicos de cliente están en `frontend/src/constants/socketEvents.js`.
+### Cliente → servidor (`frontend/src/shared/constants/socketEvents.js`)
 
-### Cliente → servidor
-
-| Evento | Datos principales | Función |
+| Evento | Payload | Función |
 | --- | --- | --- |
-| `create_room` | `{ username, isPublic? }` | Crear sala y unir al anfitrión. |
-| `join_room` | `{ roomId, username }` | Unirse a una sala en `LOBBY`. |
-| `start_setup` | `{ roomId }` | El anfitrión inicia la configuración. |
-| `confirm_setup` | `{ roomId, idsVisibles }` | Confirmar los 4 IDs elegidos. |
-| `play_turn` | `{ roomId, cardIds }` | Jugar una o varias cartas. |
-| `pick_up_pile` | `{ roomId, voluntary? }` | Recoger la pila. |
-| `list_public_rooms` | sin datos | Solicitar lobbies públicos si el flag está activo. |
-| `rejoin_session` | `{ sessionToken }` | Restaurar una sesión temporal. |
-| `leave_room` | `{ roomId? }` | Abandonar la sala inmediatamente. |
+| `room:create` | `{ username, gameType?, isPublic? }` | Crear sala en `LOBBY` para un juego registrado. |
+| `room:join` | `{ roomId, username }` | Unirse a una sala en `LOBBY`. |
+| `room:rejoin` | `{ sessionToken }` | Reasociar un nuevo `socketId` al `playerId` guardado. |
+| `room:start` | `{ roomId }` | El anfitrión inicia el `GameEngine` de la sala. |
+| `game:command` | `{ roomId, command }` | Canal único hacia el motor (`CONFIRM_SETUP`, `PLAY_CARDS`, `PLAY_HIDDEN`, `PICK_UP_PILE`). |
+| `room:play_again` | `{ roomId }` | El anfitrión reinicia una sala `FINISHED` a `LOBBY`. |
+| `room:list_public` | `{ gameType? }` | Listar lobbies públicos (si `PUBLIC_ROOMS_ENABLED=true`). |
+| `room:leave` | `{ roomId? }` | Salida voluntaria inmediata sin periodo de gracia. |
 
-### Servidor → cliente
+### Servidor → cliente (`backend/src/platform/socketRouter.js`)
 
-Entre los eventos emitidos están:
-
-- `room_created`, `room_joined`: incorporación inicial, estado y token de sesión.
-- `room_updated`: estado público sincronizado.
-- `setup_started`, `game_started`: inicio de fase o estado privado del jugador.
-- `card_revealed`, `special_play`: revelación de carta y efectos especiales.
-- `player_saved`, `game_over`: jugador salvado y resultado de la partida.
-- `player_pending_disconnect`, `player_disconnected`: desconexión temporal y
-  expulsión definitiva.
-- `session_restored`: reconexión completada.
-- `public_rooms_updated`: listado de salas públicas cuando está habilitado.
-- `error`: fallo de validación u operación.
-
-`toPublicState()` no incluye las cartas privadas. `toPrivateState(playerId)`
-añade las zonas de cartas propias. Mantener esa separación al añadir o cambiar
-eventos.
+- `room:joined`: `{ roomId, playerId, sessionToken, gameType, state, restored? }`.
+- `room:state`: `{ state }` (estado público de la sala y jugadores).
+- `game:private_state`: `{ state }` (incluye `myPlayerId` y `engine.myHand` específico del jugador).
+- `game:event`: `{ type, payload }` (`FIRST_PLAYER`, `CARD_REVEALED`, `SPECIAL_PLAY`, `PILE_PICKED_UP`, `PLAYER_SAVED`, `GAME_OVER`, `PLAYER_PENDING_DISCONNECT`, `PLAYER_DISCONNECTED`).
+- `room:public_list`: `{ rooms }`.
+- `server:error`: `{ code, message }`.
 
 ## 8. Seguridad, validación y experiencia
 
-- El backend valida nombre, pertenencia a sala, estado de partida, turno, zona
-  de cartas, IDs, valores y poderes antes de aplicar una jugada.
-- La moderación de nombres está implementada en
-  `backend/src/utils/usernameModeration.js` y duplicada para la experiencia de
-  cliente en `frontend/src/utils/usernameModeration.js`; mantener ambas listas y
-  normalizaciones alineadas.
-- La conexión Socket.IO usa CORS con orígenes permitidos definidos en
-  `server.js`.
-- No hay persistencia, cuentas autenticadas ni estado compartido entre varios
-  procesos. Una instancia del backend es un mundo de juego independiente.
-- La interfaz muestra cantidades de cartas de oponentes, estados de conexión,
-  overlays y controles de audio; la lógica visual no sustituye la validación del
-  servidor.
+- **Fog of War estricto:** `StandardDeck` usa UUIDs v4 opacos; `IdiotaEngine.getPrivateView()` expone únicamente `hiddenSlotsCount` (jamás objetos ni IDs de `cartasOcultas`) y el cliente elige por `slotIndex`.
+- **Sanitización de `/health`:** `GET /health` responde únicamente `{ status, uptime, activeRoomsCount, mongoConnected }`, sin exponer códigos de sala ni nombres de usuario.
+- **Rate Limiting:** `RateLimiter` limita ráfagas por `socket.id` (por defecto `25` eventos cada `5000ms`), respondiendo con `server:error` (`code: 'RATE_LIMITED'`).
+- **Moderación y degradación elegante:** Nombres validados en cliente y servidor; si MongoDB falla durante la operación, `MongoConnection` y `RoomSnapshotRepository` registran el error y permiten continuar jugando en RAM.
 
 ## 9. Pendientes conocidos
 
-Las ideas en `necesidades.txt` incluyen:
-
-- Añadir chat y mejorar filtros, actualización y estados de las salas públicas.
-- Mitigar spam de salas, salas abandonadas y listados demasiado grandes.
-- Añadir timeouts de turno para jugadores AFK o que bloquean la partida.
-- Crear pruebas automatizadas/simulaciones para proteger las reglas del juego.
-- Evaluar persistencia o Redis si se requiere tolerancia a reinicios o varios
-  procesos.
-
-La lista también registra como solucionados la identidad básica y reconexión de
-sesión y la moderación básica de nombres. No asumir persistencia duradera:
-tokens y estado se pierden al reiniciar el backend.
+- **Fase 2 — Terna y Cuarta:** Crear el motor `backend/src/games/terna-cuarta/` y su tablero `frontend/src/games/terna-cuarta/` (habilitando la tarjeta en `gamesCatalog.js`).
+- **Mejoras de plataforma (`necesidades.txt`):** Chat de sala, filtros avanzados de lobbies públicos, historial permanente de partidas finalizadas y estadísticas por jugador.
 
 ## 10. Documentación relacionada
 
-- `README.md`: introducción y configuración rápida.
-- `necesidades.txt`: mejoras y trabajo futuro.
-- `.cursor/rules/`: directrices del proyecto, reglas de negocio y criterios de
-  arquitectura.
-
-Este `memory.md` reemplaza el generador `docs/generate-sdd.py` como documento
-consolidado mantenido a mano. Los archivos `.docx` existentes no se regeneran
-automáticamente desde aquí.
+- [`constitution.md`](../constitution.md): Principios arquitectónicos, TDD y seguridad operativa.
+- [`spec.md`](../spec.md): Especificación EARS de la Fase 1 (`RF-01` a `RF-28`).
+- [`tasks.md`](../tasks.md): Arquitectura detallada y seguimiento de las 10 tareas atómicas.
+- [`README.md`](../README.md) y [`necesidades.txt`](../necesidades.txt): Contexto e ideas futuras.
+- [`.cursor/rules/`](../.cursor/rules/): Reglas de desarrollo del repositorio.
